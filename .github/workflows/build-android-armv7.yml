@@ -1,0 +1,105 @@
+name: Build wreq-js Android ARMv7
+
+on:
+  workflow_dispatch:
+
+  push:
+    branches:
+      - android-armv7
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Android ARMv7 N-API
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: armv7-linux-androideabi
+
+      - name: Setup Android NDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ndk;27.2.12479018
+
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            cmake \
+            ninja-build \
+            perl \
+            pkg-config \
+            libclang-dev
+
+      - name: Configure Android ARMv7 toolchain
+        shell: bash
+        run: |
+          set -euxo pipefail
+
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+
+          test -x "$BIN/armv7a-linux-androideabi24-clang"
+
+          {
+            echo "ANDROID_NDK_HOME=$NDK"
+            echo "ANDROID_NDK_ROOT=$NDK"
+
+            echo "CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER=$BIN/armv7a-linux-androideabi24-clang"
+
+            echo "CC_armv7_linux_androideabi=$BIN/armv7a-linux-androideabi24-clang"
+            echo "CXX_armv7_linux_androideabi=$BIN/armv7a-linux-androideabi24-clang++"
+            echo "AR_armv7_linux_androideabi=$BIN/llvm-ar"
+
+            echo "CMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake"
+            echo "CMAKE_ANDROID_NDK=$NDK"
+            echo "CMAKE_ANDROID_ARCH_ABI=armeabi-v7a"
+            echo "CMAKE_ANDROID_API=24"
+          } >> "$GITHUB_ENV"
+
+      - name: Install npm dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build JavaScript
+        run: npm run build:ts
+
+      - name: Build Rust ARMv7 addon
+        run: |
+          set -euxo pipefail
+
+          rm -f rust/*.node
+
+          npm run build:rust -- --target armv7-linux-androideabi
+
+          test -s rust/wreq-js.android-arm-eabi.node
+
+      - name: Verify native binary
+        run: |
+          file rust/wreq-js.android-arm-eabi.node
+          readelf -h rust/wreq-js.android-arm-eabi.node |
+            grep -E 'Class:|Machine:'
+
+      - name: Upload Android ARMv7 package
+        uses: actions/upload-artifact@v7
+        with:
+          name: wreq-js-android-arm-eabi
+          path: |
+            package.json
+            dist/
+            rust/wreq-js.android-arm-eabi.node
+          if-no-files-found: error

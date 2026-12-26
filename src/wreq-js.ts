@@ -200,6 +200,7 @@ const NATIVE_PLATFORMS = [
   "win32-x64-msvc",
   "win32-arm64-msvc",
   "android-arm64",
+  "android-arm-eabi",
 ] as const;
 
 type NativePlatform = (typeof NATIVE_PLATFORMS)[number];
@@ -213,6 +214,10 @@ function resolveNativePlatform(): NativePlatform | undefined {
   // rather than routed through detectLibc().
   if (platform === "android" && arch === "arm64") {
     return "android-arm64";
+  }
+
+  if (platform === "android" && arch === "arm") {
+    return "android-arm-eabi";
   }
 
   if (platform === "darwin" && arch === "x64") {
